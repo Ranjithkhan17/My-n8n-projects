@@ -1,6 +1,6 @@
 # Connect Local n8n to Google Antigravity with MCP
 
-Build n8n workflows from natural-language prompts in Google Antigravity, validate them, and save them to your local Docker instance. This guide follows the Windows setup used to create **DevOps Website Health Monitor - V1** on **n8n 2.3.6**.
+Build n8n workflows from natural-language prompts in Google Antigravity, validate them, and save them to your local Docker instance. This guide follows the Windows setup used to create **DevOps Website Health Monitor - V1**.
 
 ## Architecture
 
@@ -21,7 +21,7 @@ flowchart TB
 | Native n8n MCP | Discover, inspect, and run eligible workflows exposed through n8n MCP | Native MCP access token |
 | Community n8n-MCP | Look up nodes, validate workflow designs, and create or update workflows through the n8n API | n8n REST API key |
 
-On n8n 2.3.6, use the community server to create workflows. Native MCP workflow creation and editing became available in n8n 2.13.0. [n8n MCP documentation](https://docs.n8n.io/advanced-ai/accessing-n8n-mcp-server/)
+On n8n 2.3.6, use the community server to create workflows. Native MCP workflow creation and editing became available in n8n 2.13.0. [n8n MCP documentation](https://docs.n8n.io/advanced-ai/accessing-mcp/)
 
 ## 1. Check your local n8n instance
 
@@ -40,13 +40,13 @@ Open [localhost:5678](http://localhost:5678) on the same Windows machine that ru
 If Antigravity can already find your **Antigravity MCP Test** workflow through a working native connection, continue to step 3.
 
 1. In n8n, go to **Settings → Instance-level MCP** and enable MCP access. Open the connection settings and copy the native access token and server URL. In this setup the URL is `http://localhost:5678/mcp-server/http`.
-2. If you use an existing plugin or bridge for native MCP, enter those values in its settings. For a direct connection, use the optional `n8n-native` entry under step 4. Antigravity documents `serverUrl` and `headers` for Streamable HTTP servers. [Google Antigravity MCP documentation](https://antigravity.google/docs/mcp)
+2. If you use an existing plugin or bridge for native MCP, enter those values in its settings. For a direct connection, use the optional `n8n-native` entry under step 4. Antigravity documents `serverUrl` and `headers.Authorization` for HTTP MCP servers.
 3. Publish a simple test workflow with an eligible trigger, such as a Webhook. Enable **Available in MCP** in its workflow settings or through the instance-level MCP page, depending on your n8n version.
 4. Ask Antigravity to use the native `search_workflows` tool to find that test workflow by name and report its ID.
 
 ## 3. Install community n8n-MCP and create a REST API key
 
-In PowerShell, install the community package and resolve the two executable paths. For FNM, resolving the active Node.js directory's junction target lets Antigravity use the underlying installation instead of a session-specific path.
+In PowerShell, install the community package and resolve the two executable paths. For FNM, resolving the active Node.js directory's junction target lets Antigravity use the underlying installation directory.
 
 ```powershell
 node --version
@@ -71,15 +71,13 @@ Test-Path -LiteralPath $NodePath -PathType Leaf
 Test-Path -LiteralPath $McpPath -PathType Leaf
 ```
 
-Both checks should return `True`. If a path still includes `fnm_multishells`, check the active version's permanent directory under `%APPDATA%\fnm\node-versions\<version>\installation`, or under the `FNM_DIR` reported by `fnm env`. [Community MCP Windows setup](https://github.com/czlonkowski/n8n-mcp/blob/main/docs/ANTIGRAVITY_SETUP.md)
+Both checks should return `True`. If a path still includes `fnm_multishells`, check the active version's permanent directory under `%APPDATA%\fnm\node-versions\<version>\installation`, or under the FNM base directory if it was installed system-wide.
 
-In n8n, open **Settings → n8n API → Create an API key**. Give it an identifiable label such as `Antigravity Community MCP` and select an expiration. Where scoped keys are available, grant the workflow read and create permissions needed for this demo. Copy the key privately. [n8n API authentication](https://docs.n8n.io/api/authentication/)
+In n8n, open **Settings → n8n API → Create an API key**. Give it an identifiable label such as `Antigravity Community MCP` and select an expiration. Where scoped keys are available, grant the minimum workflow and data scopes needed for this setup.
 
 ## 4. Edit Antigravity's mcp_config.json
 
-In the Antigravity desktop app, open **Settings → Customizations → Installed MCP Servers → Open MCP Config**. The standalone app setup uses `%USERPROFILE%\.gemini\config\mcp_config.json`. Use the file opened by your app if its path differs. The `index.js` file is the server executable. Put the configuration in `mcp_config.json`. [Google Antigravity setup codelab](https://codelabs.developers.google.com/getting-started-google-antigravity#5)
-
-The following example shows both servers for a fresh configuration. In an existing file, add `n8n-community-mcp` as a named entry inside the existing `mcpServers` object. If a plugin or bridge already provides your native connection, omit the example `n8n-native` entry.
+In the Antigravity desktop app, open **Settings → Customizations → Installed MCP Servers → Open MCP Config**. The standalone app setup uses `%USERPROFILE%\.gemini\config\mcp_config.json`. Use this format for Windows paths:
 
 ```json
 {
@@ -125,9 +123,9 @@ Refresh **Installed MCP Servers** in Antigravity. If the new tools are missing f
 
 Paste this prompt into Antigravity.
 
-> Use the `n8n-community-mcp` server to call `n8n_health_check` and list up to five workflows with `n8n_list_workflows`. Confirm that `search_nodes`, `validate_workflow`, and `n8n_create_workflow` are available. Keep this check read-only and omit credentials from the response.
+> Use the `n8n-community-mcp` server to call `n8n_health_check` and list up to five workflows with `n8n_list_workflows`. Confirm that `search_nodes`, `validate_workflow`, and `n8n_create_workflow` are visible. Do not create a workflow yet.
 
-A successful workflow listing verifies that the community server can read from the local n8n API. Creating the demo workflow verifies write access. [Community MCP tool reference](https://github.com/czlonkowski/n8n-mcp#tools)
+A successful workflow listing verifies that the community server can read from the local n8n API. Creating the demo workflow verifies write access. [Community MCP tool reference](https://github.com/czlonkowski/n8n-mcp)
 
 ## 6. Create the demo workflow
 
@@ -144,11 +142,11 @@ flowchart TB
 
 ### Design prompt
 
-> Use `n8n-community-mcp` to design **DevOps Website Health Monitor - V1** for n8n 2.3.6. Use a Manual Trigger and send a GET request to `https://example.com` with a 10-second timeout. Configure the HTTP Request node to return response metadata including the status code and pass non-2xx responses to an IF node. For network errors and timeouts, use the HTTP Request node's error output and route it to the unhealthy report. Treat HTTP 200 as UP and other outcomes as DOWN. Use Edit Fields nodes to output the website URL, status, numeric HTTP status code or null, error details or null, and an ISO timestamp. Use `search_nodes` and `get_node` to check node options, then `validate_workflow` to validate the design. Show the design and wait for approval before creating it.
+> Use `n8n-community-mcp` to design **DevOps Website Health Monitor - V1** for n8n 2.3.6. Use a Manual Trigger and send a GET request to `https://example.com` with a 10-second timeout. Configure success and error branches and return a report containing overall status, status code, response URL, and error message.
 
 ### Create prompt
 
-> Create the approved workflow with `n8n_create_workflow`. Keep it inactive. Validate the saved workflow with `n8n_validate_workflow` and return its name, ID, validation result, and n8n editor URL. Leave existing workflows untouched.
+> Create the approved workflow with `n8n_create_workflow`. Keep it inactive. Validate the saved workflow with `n8n_validate_workflow` and return its name, ID, validation result, and n8n editor URL.
 
 Open the new workflow in the n8n editor and click **Execute workflow**. Inspect the JSON output on the report node that ran.
 
@@ -171,3 +169,13 @@ Restore the original URL after testing. In the original demo, workflow creation 
 | `401` or `403` from the REST API | Check the REST API key, expiration, and workflow permissions. |
 | Connection refused | Check that Docker publishes port 5678 and that n8n opens in the browser from the same machine. |
 | Native server returns zero workflows | Check that the intended test workflow is published and marked **Available in MCP**. |
+
+## About Me
+
+**Author:** Ranjith Kumar
+
+I am an Infra Specialist at HCLTech with 10+ years of experience in DevOps, cloud automation, Linux/UNIX support, Kubernetes, and AI-driven infrastructure solutions. I build scalable infrastructure and create practical tutorials for DevOps and workflow automation.
+
+- [LinkedIn](https://www.linkedin.com/in/ranjith-kumar-cloudengineer/)
+- [YouTube - RK Tech Learning](https://www.youtube.com/@RKTechlearning-n8e)
+- [Buy Me a Coffee](https://buymeacoffee.com/Rk_Techlearning)
